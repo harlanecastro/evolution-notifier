@@ -1,0 +1,6 @@
+# Configuração local com servidor, chave, instâncias e números: NUNCA versionar.
+config.json
+config.json.tmp
+logs/
+__pycache__/
+*.pyc
