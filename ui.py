@@ -25,7 +25,7 @@ def person_choices(store):
 def build_owner_selector(store, state, main):
     """Dropdown ao lado do botão Gerar; a escolha fica no localStorage do navegador (gr.BrowserState)."""
     stored = gr.BrowserState("", storage_key=BROWSER_STORAGE_KEY)
-    with gr.Row(elem_classes=["evolution-owner-row"]) as row:
+    with gr.Row(elem_classes=["evolution-owner-row", "wangp-ptbr-skip"]) as row:  # já em pt-BR: o tradutor não mexe
         selector = gr.Dropdown(choices=person_choices(store), value="", label="🔔 Quem está usando este navegador",
                                info="Só essa pessoa recebe os avisos das gerações enviadas daqui.", interactive=True)
 
@@ -89,6 +89,11 @@ def _err(text):
 
 
 def build_tab(store, notifier, dispatcher):
+    with gr.Column(elem_classes=["wangp-ptbr-skip"]):  # interface já em pt-BR: o tradutor não mexe
+        _build_tab(store, notifier, dispatcher)
+
+
+def _build_tab(store, notifier, dispatcher):
     gr.Markdown(
         "### Notificações WhatsApp (Evolution API)\n"
         "Cada geração é marcada com um **dono**: uma **pessoa** (escolhida no seletor abaixo do botão Gerar, em cada navegador) "
