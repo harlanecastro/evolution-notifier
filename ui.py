@@ -42,9 +42,9 @@ def build_owner_selector(store, state, main):
         return gr.update(choices=person_choices(store), value=owner_id)
 
     if state is not None:
-        selector.change(choose, inputs=[selector, state], outputs=[stored])
+        selector.change(choose, inputs=[selector, state], outputs=[stored], concurrency_limit=None)
         if main is not None:
-            main.load(restore, inputs=[stored, state], outputs=[selector])
+            main.load(restore, inputs=[stored, state], outputs=[selector], concurrency_limit=None)
     return row
 
 
@@ -64,6 +64,20 @@ def _sender_choices(store, with_new=False, empty_label=None):
 def _owner_choices(store):
     kinds = {"person": "pessoa", "skill": "skill"}
     return [("+ Novo dono", NEW)] + [(f"{o['name']} — {kinds.get(o['kind'], o['kind'])} — id: {o['id']}", o["id"]) for o in store.owners()]
+
+
+def on_click(button, fn, inputs, outputs, status, busy_text):
+    """Mostra "⏳ ..." no status no mesmo instante (primeiro yield) e depois o resultado.
+    concurrency_limit=None: as ações do plugin nunca esperam na fila atrás de outras tarefas do WanGP."""
+    status_index = outputs.index(status)
+
+    def run(*args):
+        first = [gr.update() for _ in outputs]
+        first[status_index] = f"⏳ {busy_text}"
+        yield first[0] if len(outputs) == 1 else tuple(first)
+        yield fn(*args)
+
+    button.click(run, inputs=inputs, outputs=outputs, concurrency_limit=None, show_progress="hidden")
 
 
 def _ok(text):
@@ -176,10 +190,10 @@ def build_tab(store, notifier, dispatcher):
         return (gr.update(choices=_server_choices(store), value=NEW), gr.update(choices=[(s["name"], s["id"]) for s in store.servers()]),
                 _ok("Servidor excluído."))
 
-    server_pick.change(load_server, inputs=[server_pick], outputs=[server_name, server_url, server_key, server_status])
-    server_save.click(save_server, inputs=[server_pick, server_name, server_url, server_key], outputs=[server_pick, new_sender_server, server_key, server_status])
-    server_test.click(test_server, inputs=[server_pick], outputs=[server_status])
-    server_delete.click(delete_server, inputs=[server_pick], outputs=[server_pick, new_sender_server, server_status])
+    server_pick.change(load_server, inputs=[server_pick], outputs=[server_name, server_url, server_key, server_status], concurrency_limit=None)
+    on_click(server_save, save_server, [server_pick, server_name, server_url, server_key], [server_pick, new_sender_server, server_key, server_status], server_status, "Salvando o servidor…")
+    on_click(server_test, test_server, [server_pick], [server_status], server_status, "Consultando o servidor Evolution…")
+    on_click(server_delete, delete_server, [server_pick], [server_pick, new_sender_server, server_status], server_status, "Excluindo…")
 
     # ================================================= ações: disparadores
     def sender_client(sender_id):
@@ -256,11 +270,11 @@ def build_tab(store, notifier, dispatcher):
         return (gr.update(choices=_sender_choices(store), value=None), gr.update(choices=_sender_choices(store, empty_label="— escolha —"), value=""),
                 gr.update(value=False), _ok("Disparador excluído."))
 
-    new_sender_btn.click(create_sender, inputs=[new_sender_server, new_sender_name], outputs=[sender_pick, owner_sender, new_sender_name, sender_qr, sender_status])
-    sender_qr_btn.click(show_qr, inputs=[sender_pick], outputs=[sender_qr, sender_status])
-    sender_state_btn.click(sender_state, inputs=[sender_pick], outputs=[sender_qr, sender_status])
-    sender_logout_btn.click(sender_logout, inputs=[sender_pick], outputs=[sender_status])
-    sender_delete_btn.click(sender_delete, inputs=[sender_pick, sender_delete_confirm], outputs=[sender_pick, owner_sender, sender_delete_confirm, sender_status])
+    on_click(new_sender_btn, create_sender, [new_sender_server, new_sender_name], [sender_pick, owner_sender, new_sender_name, sender_qr, sender_status], sender_status, "Criando a instância e gerando o QR code (leva uns segundos)…")
+    on_click(sender_qr_btn, show_qr, [sender_pick], [sender_qr, sender_status], sender_status, "Pedindo o QR code…")
+    on_click(sender_state_btn, sender_state, [sender_pick], [sender_qr, sender_status], sender_status, "Consultando o estado…")
+    on_click(sender_logout_btn, sender_logout, [sender_pick], [sender_status], sender_status, "Desconectando…")
+    on_click(sender_delete_btn, sender_delete, [sender_pick, sender_delete_confirm], [sender_pick, owner_sender, sender_delete_confirm, sender_status], sender_status, "Excluindo…")
 
     # ================================================= ações: donos
     def load_owner(owner_id):
@@ -305,9 +319,9 @@ def build_tab(store, notifier, dispatcher):
         return _ok(f"Teste enviado ({summary}).")
 
     owner_fields = [owner_name, owner_slug, owner_kind, owner_numbers, owner_sender, ev_completed, ev_attach, ev_failed, ev_started, ev_progress, ev_step]
-    owner_pick.change(load_owner, inputs=[owner_pick], outputs=owner_fields + [owner_status])
-    owner_save.click(save_owner, inputs=[owner_pick] + owner_fields, outputs=[owner_pick, owner_slug, owner_status])
-    owner_delete.click(delete_owner, inputs=[owner_pick], outputs=[owner_pick, owner_status])
-    owner_test.click(test_owner, inputs=[owner_pick], outputs=[owner_status])
+    owner_pick.change(load_owner, inputs=[owner_pick], outputs=owner_fields + [owner_status], concurrency_limit=None)
+    on_click(owner_save, save_owner, [owner_pick] + owner_fields, [owner_pick, owner_slug, owner_status], owner_status, "Salvando…")
+    on_click(owner_delete, delete_owner, [owner_pick], [owner_pick, owner_status], owner_status, "Excluindo…")
+    on_click(owner_test, test_owner, [owner_pick], [owner_status], owner_status, "Enviando a mensagem de teste…")
 
-    log_refresh.click(lambda: dispatcher.log_rows(), inputs=None, outputs=[log_table])
+    log_refresh.click(lambda: dispatcher.log_rows(), inputs=None, outputs=[log_table], concurrency_limit=None)
