@@ -1,9 +1,9 @@
 {
   "name": "Evolution Notifier",
   "author": "Harlane Castro",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Avisos de geração por WhatsApp (Evolution API) só para o dono de cada geração: pessoas por navegador e skills pelo pedido.",
-  "date": "2026-12-05T22:00",
+  "date": "2026-12-05T22:30",
   "wan2gp_version": "20.30",
   "type": "app",
   "info_card": {

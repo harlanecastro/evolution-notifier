@@ -1,6 +1,9 @@
 # Configuração local com servidor, chave, instâncias e números: NUNCA versionar.
 config.json
 config.json.tmp
+# Registro dos avisos já enviados (evita duplicidade)
+sent_ledger.json
+sent_ledger.json.tmp
 logs/
 __pycache__/
 *.pyc

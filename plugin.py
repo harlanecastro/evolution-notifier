@@ -18,6 +18,7 @@ from shared.utils.plugins import WAN2GPPlugin
 
 from .config_store import ConfigStore
 from .dispatcher import Dispatcher, safe
+from .ledger import request_fingerprint
 from .notifications import Notifier, format_seconds, task_summary, wait_background_saver
 from .ui import OWNER_STATE_KEY, build_owner_selector, build_tab
 
@@ -72,6 +73,7 @@ class TaskRun:
         self.owner_id = owner_id
         self.params = params
         self.started = time.time()
+        self.fingerprint = request_fingerprint(params)
         self.outputs = []
         self.next_progress = None
         self.step = 25
@@ -205,7 +207,7 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
         run.step = max(1, min(step, 99))
         with self._lock:
             self._runs[run.task_id] = run
-        self.notifier.notify(owner_id, "started", f"▶️ Geração iniciada ({owner['name']})\n{task_summary(params)}")
+        self.notifier.notify(owner_id, "started", f"▶️ Geração iniciada ({owner['name']})\n{task_summary(params)}", dedupe_key=run.fingerprint)
         return run
 
     def _progress_send_cmd(self, run, send_cmd):
@@ -233,7 +235,8 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
         reached = pct - pct % run.step
         run.next_progress = reached + run.step
         owner = self.notifier.owner(run.owner_id)
-        self.notifier.notify(run.owner_id, "progress", f"⏳ {reached}% ({owner['name'] if owner else run.owner_id})\n{task_summary(run.params)}")
+        self.notifier.notify(run.owner_id, "progress", f"⏳ {reached}% ({owner['name'] if owner else run.owner_id})\n{task_summary(run.params)}",
+                             dedupe_key=f"{run.fingerprint}:{reached}")
 
     def _release(self, run):
         with self._lock:
@@ -254,11 +257,13 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
         if success and self.notifier.wants(owner, "completed"):
             # O registro continua aberto até o envio: com o gravador em segundo plano, os arquivos chegam depois.
             self.notifier.notify(run.owner_id, "completed", f"✅ Geração concluída em {elapsed} ({name})\n{task_summary(run.params)}",
-                                 files_provider=self._outputs_then_release(run), wait_for=wait_background_saver(self._gen(state)))
+                                 files_provider=self._outputs_then_release(run), wait_for=wait_background_saver(self._gen(state)),
+                                 dedupe_key=run.fingerprint, dedupe_by_files=True)
             return
         self._release(run)
         if not success:
-            self.notifier.notify(run.owner_id, "failed", f"❌ Geração falhou após {elapsed} ({name}): {reason}\n{task_summary(run.params)}")
+            self.notifier.notify(run.owner_id, "failed", f"❌ Geração falhou após {elapsed} ({name}): {reason}\n{task_summary(run.params)}",
+                                 dedupe_key=run.fingerprint)
 
     @safe
     def _cancel_others(self, run, state):
@@ -270,7 +275,8 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
             params = item.get("params") or {}
             owner_id = ((params.get("custom_settings") or {}).get(SETTING_ID) or "").strip()
             if self.notifier.owner(owner_id):
-                self.notifier.notify(owner_id, "canceled", f"⚠️ Geração cancelada: a fila foi limpa por erro em outra tarefa.\n{task_summary(params)}")
+                self.notifier.notify(owner_id, "canceled", f"⚠️ Geração cancelada: a fila foi limpa por erro em outra tarefa.\n{task_summary(params)}",
+                                     dedupe_key=request_fingerprint(params))
 
     # ------------------------------------------------------------ arquivos gerados
     @safe

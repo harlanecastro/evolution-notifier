@@ -7,6 +7,7 @@ Só envia para donos cadastrados e só se o dono tiver o aviso "Agente não cons
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
+from .ledger import digest
 from .schedule import describe, is_open
 
 MAX_TEXT = 2000
@@ -29,7 +30,8 @@ def create_app(notifier):
         if not is_open(owner.get("window")):
             notifier.notify(owner_id, "agent_failed", text)  # registra no log como descartado
             return {"ok": True, "detail": f"fora do horário do dono ({describe(owner.get('window'))}): aviso descartado"}
-        notifier.notify(owner_id, "agent_failed", f"🤖 O agente não conseguiu resolver sozinho ({owner['name']})\n{text}")
+        notifier.notify(owner_id, "agent_failed", f"🤖 O agente não conseguiu resolver sozinho ({owner['name']})\n{text}",
+                        dedupe_key=digest(text))
         return {"ok": True, "detail": "aviso agendado"}
 
     return app

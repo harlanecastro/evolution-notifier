@@ -5,6 +5,7 @@ import time
 from .config_store import ConfigStore
 from .dispatcher import Dispatcher
 from .evolution_client import EvolutionClient, EvolutionError
+from .ledger import DEFAULT_TTL, FOREVER, SentLedger, files_fingerprint
 from .schedule import describe, is_open
 
 MEDIA_MAX_BYTES = 16 * 1024 * 1024      # até aqui vai como vídeo/imagem/áudio
@@ -57,9 +58,10 @@ def task_summary(params: dict) -> str:
 
 
 class Notifier:
-    def __init__(self, store: ConfigStore, dispatcher: Dispatcher):
+    def __init__(self, store: ConfigStore, dispatcher: Dispatcher, ledger: SentLedger | None = None):
         self.store = store
         self.dispatcher = dispatcher
+        self.ledger = ledger or SentLedger()
 
     # ------------------------------------------------------------ resolução
     def owner(self, owner_id: str) -> dict | None:
@@ -82,11 +84,11 @@ class Notifier:
         return EvolutionClient(server["base_url"], server["api_key"]), sender
 
     # ------------------------------------------------------------ envio
-    def deliver(self, owner: dict, text: str, files: list | None = None) -> str:
+    def deliver(self, owner: dict, text: str, files: list | None = None, numbers: list | None = None) -> str:
         """Envia já (na thread de quem chama). Devolve um resumo para o log."""
         client, sender = self._route(owner)
         sent = 0
-        for number in owner.get("recipients") or []:
+        for number in (owner.get("recipients") or []) if numbers is None else numbers:
             attached = False
             for path in files or []:
                 if not path or not os.path.isfile(path):
@@ -105,26 +107,54 @@ class Notifier:
             sent += 1
         return f"{sent} número(s)" + (f", {len([f for f in files or [] if f])} arquivo(s)" if files else "")
 
-    def notify(self, owner_id: str, event: str, text: str, files_provider=None, wait_for=None) -> None:
+    def notify(self, owner_id: str, event: str, text: str, files_provider=None, wait_for=None,
+               dedupe_key: str | None = None, dedupe_ttl: float | None = DEFAULT_TTL, dedupe_by_files: bool = False) -> None:
         """Agenda um aviso. files_provider: função que devolve os arquivos na hora do envio.
-        wait_for: função que espera o WanGP terminar de gravar os arquivos (roda na thread de envio)."""
+        wait_for: função que espera o WanGP terminar de gravar os arquivos (roda na thread de envio).
+        dedupe_key: chave do aviso no registro de enviados (o mesmo aviso nunca sai duas vezes).
+        dedupe_by_files: a chave passa a ser os arquivos gerados (aviso de concluída)."""
         owner = self.owner(owner_id)
         if not self.wants(owner, event):
             return
+        label = EVENT_LABELS.get(event, event)
         if not is_open(owner.get("window")):
             # Fora do intervalo de horário do dono: descartado, só registrado no log.
-            self.dispatcher.record(owner["name"], EVENT_LABELS.get(event, event), True, f"ignorado: fora do horário ({describe(owner.get('window'))})")
+            self.dispatcher.record(owner["name"], label, True, f"ignorado: fora do horário ({describe(owner.get('window'))})")
             return
 
         def job():
             if wait_for is not None:
                 wait_for()
             files = files_provider() if files_provider is not None else None
+            if dedupe_key:
+                if dedupe_by_files and files:
+                    key, ttl = f"{event}:files:{files_fingerprint(files)}", FOREVER
+                else:
+                    key, ttl = f"{event}:{dedupe_key}", dedupe_ttl
             if files and not (owner.get("events") or {}).get("attach_file"):
                 files = None
-            return self.deliver(owner, text, files)
+            if not dedupe_key:
+                return self.deliver(owner, text, files)
+            # Um registro por número: numa nova tentativa, só recebe quem ainda não recebeu.
+            sent, skipped, errors = [], 0, []
+            for number in owner.get("recipients") or []:
+                item = f"{key}|{number}"
+                if not self.ledger.claim(owner_id, item, ttl):
+                    skipped += 1
+                    continue
+                try:
+                    self.deliver(owner, text, files, numbers=[number])
+                    sent.append(number)
+                except Exception as exc:
+                    self.ledger.release(owner_id, item)  # não foi enviado: pode tentar de novo
+                    errors.append(str(exc))
+            if errors:
+                raise EvolutionError(errors[0])
+            if not sent:
+                return "ignorado: este aviso já foi enviado"
+            return f"{len(sent)} número(s)" + (f", {len(files)} arquivo(s)" if files else "") + (f", {skipped} já tinha(m) recebido" if skipped else "")
 
-        self.dispatcher.submit(owner["name"], EVENT_LABELS.get(event, event), job)
+        self.dispatcher.submit(owner["name"], label, job)
 
 
 def wait_background_saver(gen: dict | None):
