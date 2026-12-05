@@ -21,6 +21,8 @@ from .dispatcher import Dispatcher, safe
 from .notifications import Notifier, format_seconds, task_summary, wait_background_saver
 from .ui import OWNER_STATE_KEY, build_owner_selector, build_tab
 
+WEB_PATH = "/evolution-notifier"  # POST /evolution-notifier/alert: aviso do agente que não conseguiu resolver
+
 SETTING_ID = "notify_owner"
 SETTING_LABEL = "Dono da notificação (evolution-notifier)"
 WRAPPED_FLAG = "_evolution_notifier_wrapped"
@@ -104,6 +106,7 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
         self.register_data_hook("before_metadata_save", self._on_metadata)
         self.add_custom_js(HIDE_SETTING_JS)
         self.add_tab(tab_id="evolution_notifier", label="Notificações WhatsApp", component_constructor=self._build_tab)
+        self.register_web_app(WEB_PATH, self._create_web_app)
         self.insert_after("generate_btn", self._build_selector)
 
     def post_ui_setup(self, components):
@@ -126,6 +129,10 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
         setattr(wrapped, WRAPPED_FLAG, True)
         self.set_global(name, wrapped)
         setattr(self, name, wrapped)
+
+    def _create_web_app(self):
+        from .webapp import create_app
+        return create_app(self.notifier)
 
     # ------------------------------------------------------------ interface
     def _build_tab(self):

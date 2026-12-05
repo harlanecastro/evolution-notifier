@@ -6,7 +6,9 @@ Avisa por WhatsApp, pela [Evolution API](https://github.com/EvolutionAPI/evoluti
 - **Dono** de uma geração é uma **pessoa** ou uma **skill**.
   - **Pessoa:** em cada navegador, escolha quem está usando no seletor abaixo do botão **Generate**. A escolha fica salva no navegador, e toda geração enviada dali sai marcada com essa pessoa.
   - **Skill:** o pedido ao WanGP (MCP, `wangp_generate`) leva `"custom_settings": {"notify_owner": "<identificador>"}`.
-- **Avisos por dono:** início, progresso a cada X%, conclusão (com o arquivo anexado) e falha ou cancelamento.
+- **Avisos por dono:** início, progresso a cada X%, conclusão (com o arquivo anexado), falha ou cancelamento, e **agente não conseguiu resolver**.
+  - O último é enviado pelo agente da skill quando ele desiste depois de tentar resolver sozinho: `POST /evolution-notifier/alert` com `{"owner": "<identificador>", "text": "..."}` (os clientes das skills fazem isso com o comando `avisar`).
+- **Horário por dono:** intervalo em que ele pode receber avisos (ex.: 08:00–22:00), com fuso horário. Pode passar da meia-noite. Fora do intervalo, o aviso é descartado e fica só no log. Sem intervalo, recebe a qualquer hora.
 - **Disparadores:** os números que enviam são conectados pela própria aba do plugin, com QR code. Só esses aparecem como opção de envio. Instâncias criadas por outros meios na mesma Evolution não são listadas.
 
 ## Instalação

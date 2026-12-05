@@ -1,14 +1,67 @@
 {
  "servers": [
-  {"id": "srv_exemplo", "name": "Meu servidor", "base_url": "https://evolution.exemplo.com", "api_key": "SUA_API_KEY"}
+  {
+   "id": "srv_exemplo",
+   "name": "Meu servidor",
+   "base_url": "https://evolution.exemplo.com",
+   "api_key": "SUA_API_KEY"
+  }
  ],
  "senders": [
-  {"id": "snd_exemplo", "name": "WhatsApp da casa", "server_id": "srv_exemplo", "instance_name": "wangp-notifier-casa-000000", "instance_token": "TOKEN_DA_INSTANCIA"}
+  {
+   "id": "snd_exemplo",
+   "name": "WhatsApp da casa",
+   "server_id": "srv_exemplo",
+   "instance_name": "wangp-notifier-casa-000000",
+   "instance_token": "TOKEN_DA_INSTANCIA"
+  }
  ],
  "owners": [
-  {"id": "pessoa1", "name": "Pessoa 1", "kind": "person", "recipients": ["5500000000000"], "sender_id": "snd_exemplo",
-   "events": {"started": false, "progress": false, "progress_step": 25, "completed": true, "attach_file": true, "failed": true}},
-  {"id": "videomaker", "name": "Videomaker", "kind": "skill", "recipients": ["5500000000000"], "sender_id": "snd_exemplo",
-   "events": {"started": false, "progress": false, "progress_step": 25, "completed": true, "attach_file": true, "failed": true}}
+  {
+   "id": "pessoa1",
+   "name": "Pessoa 1",
+   "kind": "person",
+   "recipients": [
+    "5500000000000"
+   ],
+   "sender_id": "snd_exemplo",
+   "events": {
+    "started": false,
+    "progress": false,
+    "progress_step": 25,
+    "completed": true,
+    "attach_file": true,
+    "failed": true,
+    "agent_failed": true
+   },
+   "window": {
+    "start": "08:00",
+    "end": "22:00",
+    "timezone": "America/Sao_Paulo"
+   }
+  },
+  {
+   "id": "videomaker",
+   "name": "Videomaker",
+   "kind": "skill",
+   "recipients": [
+    "5500000000000"
+   ],
+   "sender_id": "snd_exemplo",
+   "events": {
+    "started": false,
+    "progress": false,
+    "progress_step": 25,
+    "completed": true,
+    "attach_file": true,
+    "failed": true,
+    "agent_failed": true
+   },
+   "window": {
+    "start": "",
+    "end": "",
+    "timezone": "America/Sao_Paulo"
+   }
+  }
  ]
 }

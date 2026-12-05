@@ -8,6 +8,7 @@ from PIL import Image
 
 from .config_store import EVENT_DEFAULTS, mask_secret, normalize_number, slugify
 from .evolution_client import EvolutionClient, EvolutionError, qr_from_response
+from .schedule import default_timezone, timezone_choices
 
 OWNER_STATE_KEY = "evolution_notifier_owner"   # chave no state deste navegador (não compartilhada)
 BROWSER_STORAGE_KEY = "evolution_notifier_owner"
@@ -148,6 +149,14 @@ def _build_tab(store, notifier, dispatcher):
             ev_started = gr.Checkbox(label="Início", value=EVENT_DEFAULTS["started"])
             ev_progress = gr.Checkbox(label="Progresso", value=EVENT_DEFAULTS["progress"])
             ev_step = gr.Slider(minimum=5, maximum=50, step=5, value=EVENT_DEFAULTS["progress_step"], label="Progresso a cada (%)")
+            ev_agent = gr.Checkbox(label="Agente não conseguiu resolver", value=EVENT_DEFAULTS["agent_failed"],
+                                   info="Enviado pelo agente da skill quando ele desiste depois de tentar resolver sozinho.")
+        gr.Markdown("**Horário em que este dono pode receber avisos** (vazio = a qualquer hora; fora do intervalo o aviso é descartado). "
+                    "Pode passar da meia-noite, ex.: 22:00 até 07:00.")
+        with gr.Row():
+            win_start = gr.Textbox(label="A partir de (HH:MM)", placeholder="Ex.: 08:00")
+            win_end = gr.Textbox(label="Até (HH:MM)", placeholder="Ex.: 22:00")
+            win_tz = gr.Dropdown(choices=timezone_choices(), value=default_timezone(), label="Fuso horário", filterable=True)
         with gr.Row():
             owner_save = gr.Button("Salvar dono", variant="primary")
             owner_test = gr.Button("Enviar teste")
@@ -286,18 +295,23 @@ def _build_tab(store, notifier, dispatcher):
         owner = store.owner(owner_id) if owner_id and owner_id != NEW else None
         events = {**EVENT_DEFAULTS, **((owner or {}).get("events") or {})}
         senders = _sender_choices(store, empty_label="— escolha —")
+        window = (owner or {}).get("window") or {}
+        window_values = (window.get("start") or "", window.get("end") or "", window.get("timezone") or default_timezone())
         if owner is None:
             return ("", "", "person", "", gr.update(choices=senders, value=""), events["completed"], events["attach_file"],
-                    events["failed"], events["started"], events["progress"], events["progress_step"], "")
+                    events["failed"], events["started"], events["progress"], events["progress_step"], events["agent_failed"], *window_values, "")
         return (owner["name"], owner["id"], owner["kind"], "\n".join(owner.get("recipients") or []),
                 gr.update(choices=senders, value=owner.get("sender_id") or ""), events["completed"], events["attach_file"],
-                events["failed"], events["started"], events["progress"], events["progress_step"], "")
+                events["failed"], events["started"], events["progress"], events["progress_step"], events["agent_failed"], *window_values, "")
 
-    def save_owner(owner_id, name, slug, kind, numbers, sender_id, completed, attach, failed, started, progress, step):
+    def save_owner(owner_id, name, slug, kind, numbers, sender_id, completed, attach, failed, started, progress, step, agent_failed,
+                   start, end, tz):
         recipients = [normalize_number(line) for line in str(numbers or "").replace(",", "\n").splitlines() if line.strip()]
-        events = {"completed": completed, "attach_file": attach, "failed": failed, "started": started, "progress": progress, "progress_step": int(step)}
+        events = {"completed": completed, "attach_file": attach, "failed": failed, "started": started, "progress": progress,
+                  "progress_step": int(step), "agent_failed": agent_failed}
+        window = {"start": start, "end": end, "timezone": tz}
         try:
-            saved = store.upsert_owner(None if owner_id in (None, "", NEW) else owner_id, slug, name, kind, recipients, sender_id, events)
+            saved = store.upsert_owner(None if owner_id in (None, "", NEW) else owner_id, slug, name, kind, recipients, sender_id, events, window)
         except ValueError as exc:
             return gr.update(), gr.update(), _err(exc)
         note = "" if saved.get("sender_id") else " Escolha um disparador para que os avisos sejam enviados."
@@ -323,7 +337,8 @@ def _build_tab(store, notifier, dispatcher):
         dispatcher.record(owner["name"], "teste", True, summary)
         return _ok(f"Teste enviado ({summary}).")
 
-    owner_fields = [owner_name, owner_slug, owner_kind, owner_numbers, owner_sender, ev_completed, ev_attach, ev_failed, ev_started, ev_progress, ev_step]
+    owner_fields = [owner_name, owner_slug, owner_kind, owner_numbers, owner_sender, ev_completed, ev_attach, ev_failed, ev_started, ev_progress, ev_step,
+                    ev_agent, win_start, win_end, win_tz]
     owner_pick.change(load_owner, inputs=[owner_pick], outputs=owner_fields + [owner_status], concurrency_limit=None)
     on_click(owner_save, save_owner, [owner_pick] + owner_fields, [owner_pick, owner_slug, owner_status], owner_status, "Salvando…")
     on_click(owner_delete, delete_owner, [owner_pick], [owner_pick, owner_status], owner_status, "Excluindo…")

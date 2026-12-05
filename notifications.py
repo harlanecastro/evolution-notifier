@@ -5,6 +5,7 @@ import time
 from .config_store import ConfigStore
 from .dispatcher import Dispatcher
 from .evolution_client import EvolutionClient, EvolutionError
+from .schedule import describe, is_open
 
 MEDIA_MAX_BYTES = 16 * 1024 * 1024      # até aqui vai como vídeo/imagem/áudio
 DOCUMENT_MAX_BYTES = 100 * 1024 * 1024  # até aqui vai como documento; acima, só texto
@@ -15,7 +16,7 @@ VIDEO_EXT = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
 AUDIO_EXT = {".wav", ".mp3", ".flac", ".m4a", ".ogg", ".aac", ".opus"}
 
 EVENT_LABELS = {"started": "início", "progress": "progresso", "completed": "concluída", "failed": "falha",
-                "canceled": "cancelada", "test": "teste"}
+                "canceled": "cancelada", "agent_failed": "agente não resolveu", "test": "teste"}
 
 
 def media_type(path: str) -> str:
@@ -109,6 +110,10 @@ class Notifier:
         wait_for: função que espera o WanGP terminar de gravar os arquivos (roda na thread de envio)."""
         owner = self.owner(owner_id)
         if not self.wants(owner, event):
+            return
+        if not is_open(owner.get("window")):
+            # Fora do intervalo de horário do dono: descartado, só registrado no log.
+            self.dispatcher.record(owner["name"], EVENT_LABELS.get(event, event), True, f"ignorado: fora do horário ({describe(owner.get('window'))})")
             return
 
         def job():

@@ -11,6 +11,8 @@ import secrets
 import threading
 import unicodedata
 
+from .schedule import default_timezone, normalize_window
+
 CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
 
 EVENT_DEFAULTS = {
@@ -20,6 +22,7 @@ EVENT_DEFAULTS = {
     "completed": True,
     "attach_file": True,
     "failed": True,
+    "agent_failed": True,   # o agente da skill tentou resolver sozinho e não conseguiu
 }
 
 EMPTY_CONFIG = {"servers": [], "senders": [], "owners": []}
@@ -65,6 +68,7 @@ class ConfigStore:
                 data[key] = []
         for owner in data["owners"]:
             owner["events"] = {**EVENT_DEFAULTS, **(owner.get("events") or {})}
+            owner.setdefault("window", {"start": "", "end": "", "timezone": default_timezone()})
         return data
 
     def _save(self) -> None:
@@ -140,7 +144,8 @@ class ConfigStore:
     def owner(self, owner_id: str) -> dict | None:
         return next((o for o in self.owners() if o["id"] == owner_id), None)
 
-    def upsert_owner(self, owner_id: str | None, slug: str, name: str, kind: str, recipients: list, sender_id: str, events: dict) -> dict:
+    def upsert_owner(self, owner_id: str | None, slug: str, name: str, kind: str, recipients: list, sender_id: str, events: dict,
+                     window: dict | None = None) -> dict:
         name = str(name or "").strip()
         slug = slugify(slug or name)
         if not name:
@@ -152,6 +157,7 @@ class ConfigStore:
             raise ValueError("Informe pelo menos um número de destino.")
         if any(len(n) < 10 or len(n) > 15 for n in numbers):
             raise ValueError("Número inválido: use o formato internacional, só dígitos (ex.: 55 + DDD + número).")
+        window = normalize_window(window)
         with self._lock:
             if sender_id and not any(s["id"] == sender_id for s in self._data["senders"]):
                 raise ValueError("Disparador inválido.")
@@ -163,7 +169,7 @@ class ConfigStore:
                 current = {}
                 self._data["owners"].append(current)
             current.update({"id": slug, "name": name, "kind": kind, "recipients": numbers, "sender_id": sender_id or "",
-                            "events": {**EVENT_DEFAULTS, **(events or {})}})
+                            "events": {**EVENT_DEFAULTS, **(events or {})}, "window": window})
             self._save()
             return copy.deepcopy(current)
 
