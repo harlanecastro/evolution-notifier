@@ -20,6 +20,7 @@ from .config_store import ConfigStore
 from .dispatcher import Dispatcher, safe
 from .ledger import request_fingerprint
 from .notifications import Notifier, format_seconds, task_summary, wait_background_saver
+from .showrunner_watch import ShowrunnerWatch, is_showrunner_task
 from .ui import OWNER_STATE_KEY, build_owner_selector, build_tab
 
 WEB_PATH = "/evolution-notifier"  # POST /evolution-notifier/alert: aviso do agente que não conseguiu resolver
@@ -75,6 +76,7 @@ class TaskRun:
         self.started = time.time()
         self.fingerprint = request_fingerprint(params)
         self.outputs = []
+        self.showrunner = False       # cena do Showrunner: a conclusão é avisada na versão montada
         self.next_progress = None
         self.step = 25
 
@@ -87,6 +89,7 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
         self.store = ConfigStore()
         self.dispatcher = Dispatcher()
         self.notifier = Notifier(self.store, self.dispatcher)
+        self.showrunner_watch = ShowrunnerWatch(self.notifier)
         self._runs = {}               # task_id -> TaskRun
         self._configs_task = {}       # id(configs) -> task_id (metadata de cada saída)
         self._local = threading.local()
@@ -96,7 +99,7 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
 
     # ------------------------------------------------------------ registro
     def setup_ui(self):
-        for name in ("add_video_task", "generate_media", "record_file_metadata", "get_gen_info"):
+        for name in ("add_video_task", "generate_media", "record_file_metadata", "get_gen_info", "app"):
             self.request_global(name)
         self.request_component("state")
         self.request_component("main")
@@ -118,6 +121,7 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
         self._wrap("add_video_task", self._wrap_add_video_task)
         self._wrap("generate_media", self._wrap_generate_media)
         self._wrap("record_file_metadata", self._wrap_record_file_metadata)
+        self.showrunner_watch.start(lambda: getattr(getattr(self, "app", None), "plugin_manager", None))
         return {}
 
     def _wrap(self, name, factory):
@@ -201,6 +205,7 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
         if owner is None:
             return None
         run = TaskRun(task.get("id"), owner_id, params)
+        run.showrunner = is_showrunner_task(task)
         events = owner.get("events") or {}
         step = int(events.get("progress_step") or 25)
         run.next_progress = max(1, min(step, 99)) if events.get("progress") else None
@@ -254,6 +259,9 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
         owner = self.notifier.owner(run.owner_id)
         name = owner["name"] if owner else run.owner_id
         elapsed = format_seconds(time.time() - run.started)
+        if success and run.showrunner:  # cena de um projeto: o aviso sai quando a versão é montada
+            self._release(run)
+            return
         if success and self.notifier.wants(owner, "completed"):
             # O registro continua aberto até o envio: com o gravador em segundo plano, os arquivos chegam depois.
             self.notifier.notify(run.owner_id, "completed", f"✅ Geração concluída em {elapsed} ({name})\n{task_summary(run.params)}",
