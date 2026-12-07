@@ -168,11 +168,6 @@ def _build_tab(store, notifier, dispatcher, browser_section=None):
             owner_delete = gr.Button("Excluir dono", variant="stop")
         owner_status = gr.Markdown()
 
-    # ------------------------------------------------ log
-    with gr.Accordion("4. Últimos envios", open=False):
-        log_refresh = gr.Button("Atualizar")
-        log_table = gr.Dataframe(headers=["Hora", "Dono", "Aviso", "Resultado", "Detalhe"], value=dispatcher.log_rows(), interactive=False, wrap=True)
-
     # ================================================= ações: servidores
     def load_server(server_id):
         server = store.server(server_id) if server_id and server_id != NEW else None
@@ -344,4 +339,3 @@ def _build_tab(store, notifier, dispatcher, browser_section=None):
     on_click(owner_delete, delete_owner, [owner_pick], [owner_pick, owner_status], owner_status, "Excluindo…")
     on_click(owner_test, test_owner, [owner_pick], [owner_status], owner_status, "Enviando a mensagem de teste…")
 
-    log_refresh.click(lambda: dispatcher.log_rows(), inputs=None, outputs=[log_table], concurrency_limit=None)

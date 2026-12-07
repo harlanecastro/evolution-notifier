@@ -1,21 +1,16 @@
 """Envios em segundo plano: a geração nunca espera nem quebra por causa do WhatsApp."""
-import collections
 import queue
 import threading
 import time
 import traceback
-from datetime import datetime
 
 RETRIES = 2
 RETRY_DELAY = 5
-LOG_SIZE = 50
 
 
 class Dispatcher:
     def __init__(self):
         self._jobs: queue.Queue = queue.Queue()
-        self.log = collections.deque(maxlen=LOG_SIZE)
-        self._log_lock = threading.Lock()
         self._thread = threading.Thread(target=self._run, name="evolution-notifier", daemon=True)
         self._thread.start()
 
@@ -24,13 +19,9 @@ class Dispatcher:
         self._jobs.put((owner_name, event, job))
 
     def record(self, owner_name: str, event: str, ok: bool, detail: str) -> None:
-        with self._log_lock:
-            self.log.appendleft({"time": datetime.now().strftime("%d/%m %H:%M:%S"), "owner": owner_name,
-                                 "event": event, "ok": ok, "detail": str(detail)[:300]})
-
-    def log_rows(self) -> list:
-        with self._log_lock:
-            return [[r["time"], r["owner"], r["event"], "ok" if r["ok"] else "erro", r["detail"]] for r in self.log]
+        """Nada do que foi enviado é guardado: só uma falha aparece no console do WanGP."""
+        if not ok:
+            print(f"[evolution-notifier] {event} para {owner_name}: {str(detail)[:300]}")
 
     def _run(self) -> None:
         while True:
@@ -47,8 +38,7 @@ class Dispatcher:
                     if attempt < RETRIES:
                         time.sleep(RETRY_DELAY)
             if last_error is not None:
-                self.record(owner_name, event, False, last_error)
-                print(f"[evolution-notifier] falha ao enviar '{event}' para {owner_name}: {last_error}")
+                self.record(owner_name, event, False, f"falha ao enviar: {last_error}")
             self._jobs.task_done()
 
 
