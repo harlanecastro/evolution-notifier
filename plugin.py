@@ -110,6 +110,11 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
             }])
         self.register_data_hook("before_metadata_save", self._on_metadata)
         self.add_custom_js(HIDE_SETTING_JS)
+        try:  # dono de cada produção do Showrunner, para os avisos de etapa concluída
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "showrunner_owner.js"), "r", encoding="utf-8") as fh:
+                self.add_custom_js(fh.read())
+        except Exception as exc:
+            print(f"[evolution-notifier] dono das produções do Showrunner desligado: {exc}")
         self.add_tab(tab_id="evolution_notifier", label="Notificações WhatsApp", component_constructor=self._build_tab)
         self.register_web_app(WEB_PATH, self._create_web_app)
 
@@ -138,7 +143,7 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
 
     def _create_web_app(self):
         from .webapp import create_app
-        return create_app(self.notifier)
+        return create_app(self.notifier, self.showrunner_watch)
 
     # ------------------------------------------------------------ interface
     def _build_tab(self):

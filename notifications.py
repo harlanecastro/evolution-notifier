@@ -17,7 +17,9 @@ VIDEO_EXT = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
 AUDIO_EXT = {".wav", ".mp3", ".flac", ".m4a", ".ogg", ".aac", ".opus"}
 
 EVENT_LABELS = {"started": "início", "progress": "progresso", "completed": "concluída", "failed": "falha",
-                "canceled": "cancelada", "agent_failed": "agente não resolveu", "test": "teste"}
+                "canceled": "cancelada", "agent_failed": "agente não resolveu", "test": "teste",
+                "stage_brief": "etapa Briefing", "stage_planning": "etapa Planejar", "stage_review": "etapa Revisar",
+                "stage_shooting": "etapa Filmar", "stage_editing": "etapa Editar", "stage_delivered": "etapa Entregar"}
 
 
 def media_type(path: str) -> str:
@@ -71,6 +73,8 @@ class Notifier:
         if not owner:
             return False
         events = owner.get("events") or {}
+        if event.startswith("stage_"):  # etapa do Showrunner: marcada na lista do dono
+            return event[len("stage_"):] in (events.get("showrunner_stages") or [])
         key = "failed" if event == "canceled" else event
         return bool(events.get(key))
 

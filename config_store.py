@@ -23,7 +23,11 @@ EVENT_DEFAULTS = {
     "attach_file": True,
     "failed": True,
     "agent_failed": True,   # o agente da skill tentou resolver sozinho e não conseguiu
+    "showrunner_stages": [],  # etapas do Showrunner (brief, planning, review, shooting, editing, delivered) avisadas ao serem concluídas
 }
+
+# As etapas do Showrunner, na ordem da barra do projeto: (chave do documento, nome na barra)
+SHOWRUNNER_STAGES = [("brief", "Briefing"), ("planning", "Planejar"), ("review", "Revisar"), ("shooting", "Filmar"), ("editing", "Editar"), ("delivered", "Entregar")]
 
 EMPTY_CONFIG = {"servers": [], "senders": [], "owners": []}
 

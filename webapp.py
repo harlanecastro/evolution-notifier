@@ -13,8 +13,18 @@ from .schedule import describe, is_open
 MAX_TEXT = 2000
 
 
-def create_app(notifier):
+def create_app(notifier, showrunner_watch=None):
     app = FastAPI(title="Evolution Notifier", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.post("/showrunner-owner")
+    async def showrunner_owner(payload: dict):
+        """Dono de uma produção do Showrunner: a pessoa de "Este navegador" de quem a criou (force) ou a abriu primeiro."""
+        production = str((payload or {}).get("production") or "").strip()
+        owner_id = str((payload or {}).get("owner") or "").strip()
+        if not production or notifier.owner(owner_id) is None or showrunner_watch is None:
+            return JSONResponse({"ok": False, "detail": "produção ou dono desconhecido"}, status_code=400)
+        result = showrunner_watch.set_owner(production, owner_id, bool((payload or {}).get("force")))
+        return result or JSONResponse({"ok": False, "detail": "não foi possível gravar o dono"}, status_code=409)
 
     @app.post("/alert")
     async def alert(payload: dict):
