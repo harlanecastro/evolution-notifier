@@ -23,13 +23,18 @@ def person_choices(store):
     return [("— ninguém (sem aviso) —", "")] + [(o["name"], o["id"]) for o in store.owners() if o.get("kind") == "person"]
 
 
-def build_owner_selector(store, state, main):
-    """Dropdown ao lado do botão Gerar; a escolha fica no localStorage do navegador (gr.BrowserState)."""
+def build_owner_selector(store):
+    """Seletor "Quem está usando este navegador", na aba do plugin; a escolha fica no localStorage do navegador (gr.BrowserState).
+    Os eventos são ligados por wire_owner_selector, quando o state da página existe."""
     stored = gr.BrowserState("", storage_key=BROWSER_STORAGE_KEY)
-    with gr.Row(elem_classes=["evolution-owner-row", "wangp-ptbr-skip"]) as row:  # já em pt-BR: o tradutor não mexe
+    with gr.Group(elem_classes=["evolution-owner-row", "wangp-ptbr-skip"]):  # já em pt-BR: o tradutor não mexe
         selector = gr.Dropdown(choices=person_choices(store), value="", label="🔔 Quem está usando este navegador",
-                               info="Só essa pessoa recebe os avisos das gerações enviadas daqui.", interactive=True)
+                               info="Só essa pessoa recebe os avisos das gerações enviadas deste navegador. A escolha fica salva aqui, em cada navegador.",
+                               interactive=True)
+    return selector, stored
 
+
+def wire_owner_selector(store, selector, stored, state, main):
     def choose(owner_id, state_value):
         if isinstance(state_value, dict):
             state_value[OWNER_STATE_KEY] = owner_id or ""
@@ -42,12 +47,9 @@ def build_owner_selector(store, state, main):
             state_value[OWNER_STATE_KEY] = owner_id
         return gr.update(choices=person_choices(store), value=owner_id)
 
-    if state is not None:
-        selector.change(choose, inputs=[selector, state], outputs=[stored], concurrency_limit=None)
-        if main is not None:
-            main.load(restore, inputs=[stored, state], outputs=[selector], concurrency_limit=None)
-    return row
-
+    selector.change(choose, inputs=[selector, state], outputs=[stored], concurrency_limit=None)
+    if main is not None:
+        main.load(restore, inputs=[stored, state], outputs=[selector], concurrency_limit=None)
 
 # ------------------------------------------------------------------ aba
 def _server_choices(store):
@@ -89,18 +91,23 @@ def _err(text):
     return f"⚠️ {text}"
 
 
-def build_tab(store, notifier, dispatcher):
+def build_tab(store, notifier, dispatcher, browser_section=None):
     with gr.Column(elem_classes=["wangp-ptbr-skip"]):  # interface já em pt-BR: o tradutor não mexe
-        _build_tab(store, notifier, dispatcher)
+        _build_tab(store, notifier, dispatcher, browser_section)
 
 
-def _build_tab(store, notifier, dispatcher):
+def _build_tab(store, notifier, dispatcher, browser_section=None):
     gr.Markdown(
         "### Notificações WhatsApp (Evolution API)\n"
-        "Cada geração é marcada com um **dono**: uma **pessoa** (escolhida no seletor abaixo do botão Gerar, em cada navegador) "
+        "Cada geração é marcada com um **dono**: uma **pessoa** (escolhida em **Este navegador**, logo abaixo, em cada navegador) "
         "ou uma **skill** (que informa `custom_settings.notify_owner` no pedido ao WanGP). Só o dono recebe os avisos dela.\n\n"
         "Servidor, chave, instâncias e números ficam só neste PC (config.json do plugin), nunca no código."
     )
+
+    # ------------------------------------------------ este navegador
+    if browser_section is not None:
+        with gr.Accordion("Este navegador", open=True):
+            browser_section()
 
     # ------------------------------------------------ servidores
     with gr.Accordion("1. Servidores Evolution", open=not store.servers()):

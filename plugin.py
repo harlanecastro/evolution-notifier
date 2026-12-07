@@ -21,7 +21,7 @@ from .dispatcher import Dispatcher, safe
 from .ledger import request_fingerprint
 from .notifications import Notifier, format_seconds, task_summary, wait_background_saver
 from .showrunner_watch import ShowrunnerWatch, is_showrunner_task
-from .ui import OWNER_STATE_KEY, build_owner_selector, build_tab
+from .ui import OWNER_STATE_KEY, build_owner_selector, build_tab, wire_owner_selector
 
 WEB_PATH = "/evolution-notifier"  # POST /evolution-notifier/alert: aviso do agente que não conseguiu resolver
 
@@ -112,12 +112,12 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
         self.add_custom_js(HIDE_SETTING_JS)
         self.add_tab(tab_id="evolution_notifier", label="Notificações WhatsApp", component_constructor=self._build_tab)
         self.register_web_app(WEB_PATH, self._create_web_app)
-        self.insert_after("generate_btn", self._build_selector)
 
     def post_ui_setup(self, components):
         if self._installed:  # a aba Edit chama de novo
             return {}
         self._installed = True
+        self._wire_selector()
         self._wrap("add_video_task", self._wrap_add_video_task)
         self._wrap("generate_media", self._wrap_generate_media)
         self._wrap("record_file_metadata", self._wrap_record_file_metadata)
@@ -142,11 +142,22 @@ class EvolutionNotifierPlugin(WAN2GPPlugin):
 
     # ------------------------------------------------------------ interface
     def _build_tab(self):
-        build_tab(self.store, self.notifier, self.dispatcher)
+        build_tab(self.store, self.notifier, self.dispatcher, browser_section=self._build_selector)
 
     def _build_selector(self):
+        """"Quem está usando este navegador", na aba do plugin. Os eventos precisam do state da página: ligados aqui se ele já
+        existe, senão no post_ui_setup (a ordem entre a aba e o post_ui_setup depende do WanGP)."""
+        self._selector = build_owner_selector(self.store)
         self._selector_built = True
-        return build_owner_selector(self.store, getattr(self, "state", None), getattr(self, "main", None))
+        self._wire_selector()
+
+    @safe
+    def _wire_selector(self):
+        if getattr(self, "_selector_wired", False) or not getattr(self, "_selector", None) or getattr(self, "state", None) is None:
+            return
+        selector, stored = self._selector
+        wire_owner_selector(self.store, selector, stored, self.state, getattr(self, "main", None))
+        self._selector_wired = True
 
     # ------------------------------------------------------------ marcação do dono
     def _wrap_add_video_task(self, original):

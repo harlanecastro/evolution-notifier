@@ -4,7 +4,7 @@ Avisa por WhatsApp, pela [Evolution API](https://github.com/EvolutionAPI/evoluti
 
 ## Como funciona
 - **Dono** de uma geração é uma **pessoa** ou uma **skill**.
-  - **Pessoa:** em cada navegador, escolha quem está usando no seletor abaixo do botão **Generate**. A escolha fica salva no navegador, e toda geração enviada dali sai marcada com essa pessoa.
+  - **Pessoa:** em cada navegador, escolha quem está usando em **Este navegador**, no topo da aba **Notificações WhatsApp**. A escolha fica salva no navegador, e toda geração enviada dali sai marcada com essa pessoa.
   - **Skill:** o pedido ao WanGP (MCP, `wangp_generate`) leva `"custom_settings": {"notify_owner": "<identificador>"}`.
 - **Avisos por dono:** início, progresso a cada X%, conclusão (com o arquivo anexado), falha ou cancelamento, e **agente não conseguiu resolver**.
 - **Projetos do Showrunner:** as cenas não avisam a conclusão uma a uma. O aviso "concluída" sai quando o Showrunner **monta uma versão** do projeto, com o vídeo anexado, para os donos marcados nas cenas (`notify_owner`). Gerações avulsas (Gerador de mídia, MCP fora do Showrunner) continuam avisando a cada conclusão.
