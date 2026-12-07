@@ -122,8 +122,28 @@ class ShowrunnerWatch:
             if owner is None:
                 continue
             for key in done:
+                if key == "delivered":  # a entrega leva o vídeo pronto: a última versão montada
+                    video = self._latest_video(production_id, doc)
+                    text = f"🎬 Pronto para entrega: {title}" + (f"\n{video[1]}" if video and video[1] else "")
+                    self.notifier.notify(owner_id, "stage_delivered", text, files_provider=lambda v=video: [v[0]] if v else [],
+                                         dedupe_key=f"stage:{production_id}:delivered:{video[0] if video else ''}", dedupe_ttl=FOREVER)
+                    continue
                 text = f"✅ Etapa concluída: {labels[key]}\n{title}" + (f"\nAgora: {following}" if following else "")
                 self.notifier.notify(owner_id, f"stage_{key}", text, dedupe_key=f"stage:{production_id}:{key}", dedupe_ttl=FOREVER)
+
+    def _latest_video(self, production_id: str, doc: dict):
+        """A última versão montada da produção: (arquivo, resumo), ou None."""
+        deliverables = [d for d in doc.get("deliverables") or [] if isinstance(d, dict) and d.get("path")]
+        if not deliverables:
+            return None
+        latest = deliverables[-1]
+        path = self.showrunner.store.get(production_id).resolve(latest["path"])
+        if path is None or not path.is_file():
+            return None
+        duration = latest.get("duration_s")
+        size = f"{latest.get('width')}x{latest.get('height')}" if latest.get("width") else ""
+        details = " · ".join(x for x in (f"Versão {len(deliverables)}", f"{format_seconds(duration)} de vídeo" if duration else "", size) if x)
+        return str(path), details
 
     @safe
     def set_owner(self, production_id: str, owner_id: str, force: bool = False) -> dict:

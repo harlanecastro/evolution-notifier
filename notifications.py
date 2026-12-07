@@ -75,8 +75,9 @@ class Notifier:
         events = owner.get("events") or {}
         if event.startswith("stage_"):  # etapa do Showrunner: marcada na lista do dono
             return event[len("stage_"):] in (events.get("showrunner_stages") or [])
-        key = "failed" if event == "canceled" else event
-        return bool(events.get(key))
+        if event == "agent_failed":  # o agente de uma skill desistiu: sempre avisado
+            return True
+        return event == "test"  # início, progresso, conclusão e falha de cada geração não são mais avisados: só as etapas do Showrunner
 
     def _route(self, owner: dict):
         sender = self.store.sender(owner.get("sender_id") or "")
@@ -135,8 +136,8 @@ class Notifier:
                     key, ttl = f"{event}:files:{files_fingerprint(files)}", FOREVER
                 else:
                     key, ttl = f"{event}:{dedupe_key}", dedupe_ttl
-            if files and not (owner.get("events") or {}).get("attach_file"):
-                files = None
+            if files and not event.startswith("stage_") and not (owner.get("events") or {}).get("attach_file"):
+                files = None  # o vídeo da entrega sempre vai anexado
             if not dedupe_key:
                 return self.deliver(owner, text, files)
             # Um registro por número: numa nova tentativa, só recebe quem ainda não recebeu.

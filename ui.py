@@ -152,19 +152,10 @@ def _build_tab(store, notifier, dispatcher, browser_section=None):
         with gr.Row():
             owner_numbers = gr.Textbox(label="Números que recebem (um por linha, 55 + DDD + número)", lines=2)
             owner_sender = gr.Dropdown(choices=_sender_choices(store, empty_label="— escolha —"), value="", label="Disparador")
-        with gr.Row():
-            ev_completed = gr.Checkbox(label="Concluída", value=EVENT_DEFAULTS["completed"])
-            ev_attach = gr.Checkbox(label="Anexar o arquivo gerado", value=EVENT_DEFAULTS["attach_file"])
-            ev_failed = gr.Checkbox(label="Falha / cancelada", value=EVENT_DEFAULTS["failed"])
-            ev_started = gr.Checkbox(label="Início", value=EVENT_DEFAULTS["started"])
-            ev_progress = gr.Checkbox(label="Progresso", value=EVENT_DEFAULTS["progress"])
-            ev_step = gr.Slider(minimum=5, maximum=50, step=5, value=EVENT_DEFAULTS["progress_step"], label="Progresso a cada (%)")
-            ev_agent = gr.Checkbox(label="Agente não conseguiu resolver", value=EVENT_DEFAULTS["agent_failed"],
-                                   info="Enviado pelo agente da skill quando ele desiste depois de tentar resolver sozinho.")
         ev_stages = gr.CheckboxGroup(choices=[(label, key) for key, label in SHOWRUNNER_STAGES], value=EVENT_DEFAULTS["showrunner_stages"],
                                      label="Etapas do Showrunner concluídas",
                                      info="Avisa quando a etapa ganha o ✓ na barra do projeto. Vale para as produções criadas (ou abertas pela primeira vez) "
-                                          "com esta pessoa em \"Este navegador\". Entregar: quando o projeto chega à etapa de entrega.")
+                                          "com esta pessoa em \"Este navegador\". Entregar: quando o projeto chega à entrega, com o vídeo pronto anexado.")
         gr.Markdown("**Horário em que este dono pode receber avisos** (vazio = a qualquer hora; fora do intervalo o aviso é descartado). "
                     "Pode passar da meia-noite, ex.: 22:00 até 07:00.")
         with gr.Row():
@@ -312,19 +303,13 @@ def _build_tab(store, notifier, dispatcher, browser_section=None):
         window = (owner or {}).get("window") or {}
         window_values = (window.get("start") or "", window.get("end") or "", window.get("timezone") or default_timezone())
         if owner is None:
-            return ("", "", "person", "", gr.update(choices=senders, value=""), events["completed"], events["attach_file"],
-                    events["failed"], events["started"], events["progress"], events["progress_step"], events["agent_failed"],
-                    list(events["showrunner_stages"] or []), *window_values, "")
+            return ("", "", "person", "", gr.update(choices=senders, value=""), list(events["showrunner_stages"] or []), *window_values, "")
         return (owner["name"], owner["id"], owner["kind"], "\n".join(owner.get("recipients") or []),
-                gr.update(choices=senders, value=owner.get("sender_id") or ""), events["completed"], events["attach_file"],
-                events["failed"], events["started"], events["progress"], events["progress_step"], events["agent_failed"],
-                list(events["showrunner_stages"] or []), *window_values, "")
+                gr.update(choices=senders, value=owner.get("sender_id") or ""), list(events["showrunner_stages"] or []), *window_values, "")
 
-    def save_owner(owner_id, name, slug, kind, numbers, sender_id, completed, attach, failed, started, progress, step, agent_failed,
-                   stages, start, end, tz):
+    def save_owner(owner_id, name, slug, kind, numbers, sender_id, stages, start, end, tz):
         recipients = [normalize_number(line) for line in str(numbers or "").replace(",", "\n").splitlines() if line.strip()]
-        events = {"completed": completed, "attach_file": attach, "failed": failed, "started": started, "progress": progress,
-                  "progress_step": int(step), "agent_failed": agent_failed, "showrunner_stages": list(stages or [])}
+        events = {"showrunner_stages": list(stages or [])}
         window = {"start": start, "end": end, "timezone": tz}
         try:
             saved = store.upsert_owner(None if owner_id in (None, "", NEW) else owner_id, slug, name, kind, recipients, sender_id, events, window)
@@ -353,8 +338,7 @@ def _build_tab(store, notifier, dispatcher, browser_section=None):
         dispatcher.record(owner["name"], "teste", True, summary)
         return _ok(f"Teste enviado ({summary}).")
 
-    owner_fields = [owner_name, owner_slug, owner_kind, owner_numbers, owner_sender, ev_completed, ev_attach, ev_failed, ev_started, ev_progress, ev_step,
-                    ev_agent, ev_stages, win_start, win_end, win_tz]
+    owner_fields = [owner_name, owner_slug, owner_kind, owner_numbers, owner_sender, ev_stages, win_start, win_end, win_tz]
     owner_pick.change(load_owner, inputs=[owner_pick], outputs=owner_fields + [owner_status], concurrency_limit=None)
     on_click(owner_save, save_owner, [owner_pick] + owner_fields, [owner_pick, owner_slug, owner_status], owner_status, "Salvando…")
     on_click(owner_delete, delete_owner, [owner_pick], [owner_pick, owner_status], owner_status, "Excluindo…")
